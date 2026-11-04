@@ -397,6 +397,50 @@ async function findDayWithRaritySupply(
   return null;
 }
 
+// Cards per pack tier. Shared by purchasePack and the bonus claw.
+const PACK_TIER_COUNTS: Record<string, Record<string, number>> = {
+  free:          { single: 1 },  // V2: reduced from 2 → 1
+  taste:         { single: 2, triple: 5, bulk: 15 },
+  light:         { single: 2, triple: 5, bulk: 15 },
+  dark:          { single: 2, triple: 5, bulk: 15 },
+  month:         { single: 2, triple: 5 },
+  miss_out:      { single: 2, triple: 5 },
+  special_picks: { single: 2, triple: 5 },
+  prophecy:      { single: 1 },
+  alpha:         { single: 1 },
+  vault_token:   { single: 3 },
+  bombshell_token: { single: 1, double: 2, five: 5, triple: 5, ten: 10, twentyfive: 25, fifty: 50 },
+  bombshell:     { single: 1, double: 2, five: 5, triple: 5, ten: 10, twentyfive: 25, fifty: 50 },
+};
+
+// ── Bonus claw ────────────────────────────────────────────────────
+// One drop of the claw on /next-vault costs one pull. Pulls come from claw bonus codes
+// (redeem_claw_code, SQL) or a 99¢ Stripe checkout. Tables and functions:
+// supabase/migrations/20261104090000_claw_pulls.sql in the PIM repo.
+const CLAW_PULL_PRICE_CENTS = 99;
+
+/** Credit a paid claw checkout once. Returns the player's pull balance. */
+async function fulfilClawCheckout(svc: any, session: any, expectedUserId: string | null): Promise<number> {
+  if (session.payment_status !== 'paid') {
+    throw new Error(`Payment not completed. Status: ${session.payment_status}`);
+  }
+  const ownerId = session.client_reference_id || session.metadata?.userId;
+  if (!ownerId) throw new Error('No user ID associated with this claw checkout');
+  if (expectedUserId && expectedUserId !== ownerId) throw new Error('This checkout belongs to another account');
+  const pulls = Math.max(1, Number(session.metadata?.pulls) || 1);
+  const { data: granted, error } = await svc.rpc('grant_claw_purchase', {
+    p_uid: ownerId, p_session: session.id, p_pulls: pulls,
+  });
+  if (error) throw new Error(`Could not credit claw pull: ${error.message}`);
+  if (granted === null || granted === undefined) {
+    // Already credited (webhook or an earlier return): report the current balance.
+    const { data: row } = await svc.from('claw_credits').select('credits').eq('owner_id', ownerId).maybeSingle();
+    return row?.credits ?? 0;
+  }
+  await logTelemetry(svc, 'claw_pull_purchase', ownerId, { sessionId: session.id, pulls, amountCents: session.amount_total });
+  return granted;
+}
+
 async function generateCards(svc: any, userId: string, packType: string, count: number, today: number, ctx: ModifierContext) {
   let missedDays: number[] = [];
   if (packType === 'miss_out') {
@@ -914,22 +958,7 @@ serve(async (req) => {
       case 'purchasePack': {
         const { packType, size, isGameplayReward } = payload;
 
-        const TIER_COUNTS: Record<string, Record<string, number>> = {
-          free:          { single: 1 },  // V2: reduced from 2 → 1
-          taste:         { single: 2, triple: 5, bulk: 15 },
-          light:         { single: 2, triple: 5, bulk: 15 },
-          dark:          { single: 2, triple: 5, bulk: 15 },
-          month:         { single: 2, triple: 5 },
-          miss_out:      { single: 2, triple: 5 },
-          special_picks: { single: 2, triple: 5 },
-          prophecy:      { single: 1 },
-          alpha:         { single: 1 },
-          vault_token:   { single: 3 },
-          bombshell_token: { single: 1, double: 2, five: 5, triple: 5, ten: 10, twentyfive: 25, fifty: 50 },
-          bombshell:     { single: 1, double: 2, five: 5, triple: 5, ten: 10, twentyfive: 25, fifty: 50 },
-        };
-
-        const tierMap = TIER_COUNTS[packType] || { single: 1 };
+        const tierMap = PACK_TIER_COUNTS[packType] || { single: 1 };
         let count = tierMap[size || 'single'] || tierMap['single'] || 1;
         let cost = 0;
 
@@ -2109,6 +2138,119 @@ serve(async (req) => {
       // ═══════════════════════════════════════════════════════════
       // CREATE STRIPE CHECKOUT SESSION (Hosted Checkout)
       // ═══════════════════════════════════════════════════════════
+      // ═══════════════════════════════════════════════════════════
+      // BONUS CLAW: 99¢ checkout, return check, and the pull itself
+      // ═══════════════════════════════════════════════════════════
+      case 'createClawPullCheckout': {
+        const stripe = getStripeClient();
+        const returnOrigin = payload?.origin || 'https://pim.th3scr1b3.art';
+        const session = await stripe.checkout.sessions.create({
+          mode: 'payment',
+          client_reference_id: user.id,
+          customer_email: user.email || undefined,
+          // kind=claw_pull tells verifyStripeSession / stripe-webhook to credit a pull, not mint a pack.
+          metadata: { kind: 'claw_pull', userId: user.id, pulls: '1' },
+          line_items: [{
+            price_data: {
+              currency: 'usd',
+              unit_amount: CLAW_PULL_PRICE_CENTS,
+              product_data: {
+                name: 'PIM Bonus Claw · 1 pull',
+                description: 'One drop of the bonus claw. Whatever pack it holds onto is yours.',
+                tax_code: 'txcd_10000000',
+              },
+            },
+            quantity: 1,
+          }],
+          success_url: `${returnOrigin}/next-vault?claw_session={CHECKOUT_SESSION_ID}`,
+          cancel_url: `${returnOrigin}/next-vault`,
+        });
+        return new Response(JSON.stringify({ success: true, checkoutUrl: session.url, sessionId: session.id }),
+          { headers: { ...getCorsHeaders(req), 'Content-Type': 'application/json' } });
+      }
+
+      case 'verifyClawPullCheckout': {
+        const { sessionId } = payload || {};
+        if (!sessionId) throw new Error('Missing sessionId');
+        const stripe = getStripeClient();
+        const session = await stripe.checkout.sessions.retrieve(sessionId);
+        if (session.metadata?.kind !== 'claw_pull') throw new Error('Not a claw checkout');
+        const credits = await fulfilClawCheckout(svc, session, user.id);
+        return new Response(JSON.stringify({ success: true, credits }),
+          { headers: { ...getCorsHeaders(req), 'Content-Type': 'application/json' } });
+      }
+
+      case 'clawPull': {
+        const packType = String(payload?.packType || '');
+        const size = String(payload?.size || 'single');
+        // Any pack in the vending machine except the daily free pack.
+        if (packType === 'free' || !PACK_TIER_COUNTS[packType]?.[size]) {
+          throw new Error(`That pack isn't in the claw: ${packType} / ${size}`);
+        }
+        const count = PACK_TIER_COUNTS[packType][size];
+
+        const { data: left, error: spendErr } = await svc.rpc('spend_claw_credit', { p_uid: user.id });
+        if (spendErr) throw new Error(`Claw error: ${spendErr.message}`);
+        if (left === null || left < 0) {
+          return new Response(JSON.stringify({ success: false, error: 'NO_CLAW_CREDITS' }),
+            { status: 400, headers: { ...getCorsHeaders(req), 'Content-Type': 'application/json' } });
+        }
+
+        // Optional per-pack odds that the grip holds (claw_prize_odds, default 1 = always).
+        const { data: oddsRow } = await svc.from('claw_prize_odds')
+          .select('hold_chance').eq('category', packType).eq('size', size).maybeSingle();
+        const holdChance = oddsRow ? Number(oddsRow.hold_chance) : 1;
+        const won = Math.random() < holdChance;
+
+        if (!won) {
+          await svc.from('claw_pulls').insert({ owner_id: user.id, category: packType, size, won: false, card_count: 0 });
+          await logTelemetry(svc, 'claw_pull', user.id, { packType, size, won: false });
+          return new Response(JSON.stringify({ success: true, won: false, credits: left }),
+            { headers: { ...getCorsHeaders(req), 'Content-Type': 'application/json' } });
+        }
+
+        const { data: profile } = await svc.from('profiles').select('*').eq('id', user.id).maybeSingle();
+        const { count: collSize } = await svc.from('vault_collections')
+          .select('*', { count: 'exact', head: true }).eq('owner_id', user.id);
+        const now = new Date();
+        const ctx: ModifierContext = {
+          streak: profile?.streak_count || 0, collectionSize: collSize || 0,
+          totalPulls: profile?.total_pulls || 0,
+          pullsSinceRarePlus: profile?.pulls_since_rare_plus || 0,
+          isFirstPack: (profile?.total_pulls || 0) === 0,
+          currentHour: now.getUTCHours(), currentMinute: now.getUTCMinutes(),
+          currentDayOfWeek: now.getUTCDay(), currentVaultDay: today,
+        };
+
+        let generatedCards: any[];
+        try {
+          generatedCards = await generateCards(svc, user.id, packType, count, today, ctx);
+        } catch (genErr) {
+          await svc.rpc('refund_claw_credit', { p_uid: user.id });
+          throw genErr;
+        }
+
+        let newPullsSinceRarePlus = profile?.pulls_since_rare_plus || 0;
+        let newPityCounter = profile?.pity_counter || 0;
+        for (const card of generatedCards) {
+          if (['rare', 'legendary', 'mythic'].includes(card.rarity)) { newPullsSinceRarePlus = 0; newPityCounter = 0; }
+          else { newPullsSinceRarePlus++; newPityCounter++; }
+        }
+        await svc.from('profiles').update({
+          total_pulls: (profile?.total_pulls || 0) + count,
+          pulls_since_rare_plus: newPullsSinceRarePlus,
+          pity_counter: newPityCounter,
+        }).eq('id', user.id);
+
+        await svc.from('claw_pulls').insert({ owner_id: user.id, category: packType, size, won: true, card_count: generatedCards.length });
+        await logTelemetry(svc, 'claw_pull', user.id, {
+          packType, size, won: true, count, rarities: generatedCards.map((c: any) => c.rarity),
+        });
+
+        return new Response(JSON.stringify({ success: true, won: true, cards: generatedCards, credits: left }),
+          { headers: { ...getCorsHeaders(req), 'Content-Type': 'application/json' } });
+      }
+
       case 'createStripeCheckoutSession': {
         const { category, size, origin } = payload;
         if (!category) throw new Error('Missing pack category');
@@ -2210,6 +2352,13 @@ serve(async (req) => {
         // Verify with Stripe API
         const stripe = getStripeClient();
         const session = await stripe.checkout.sessions.retrieve(sessionId);
+
+        // A claw checkout buys a pull, never a pack: don't fall through to minting.
+        if (session.metadata?.kind === 'claw_pull') {
+          const credits = await fulfilClawCheckout(svc, session, user?.id || null);
+          return new Response(JSON.stringify({ success: true, isClawPull: true, credits, cards: [] }),
+            { headers: { ...getCorsHeaders(req), 'Content-Type': 'application/json' } });
+        }
 
         if (session.payment_status !== 'paid') {
           throw new Error(`Payment not completed. Status: ${session.payment_status}`);
