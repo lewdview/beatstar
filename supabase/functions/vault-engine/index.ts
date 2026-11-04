@@ -414,10 +414,44 @@ const PACK_TIER_COUNTS: Record<string, Record<string, number>> = {
 };
 
 // ── Bonus claw ────────────────────────────────────────────────────
-// One drop of the claw on /next-vault costs one pull. Pulls come from claw bonus codes
+// One claw event on /bonus-claw costs one pull. Pulls come from claw bonus codes
 // (redeem_claw_code, SQL) or a 99¢ Stripe checkout. Tables and functions:
 // supabase/migrations/20261104090000_claw_pulls.sql in the PIM repo.
 const CLAW_PULL_PRICE_CENTS = 99;
+
+// Everything the claw can land: the vending machine minus the daily free pack. The player
+// can't pick: the machine is a covered heap and the prize is rolled here, weighted by card
+// count so small packs are common and big bundles rare. Keep CLAW_WEIGHT_BY_CARDS in step
+// with src/pages/vaultShop/clawPits.ts, which shows these odds on /bonus-claw.
+const CLAW_PRIZES: Array<[string, string]> = [
+  ['bombshell', 'single'], ['bombshell', 'double'], ['bombshell', 'five'], ['bombshell', 'ten'], ['bombshell', 'twentyfive'], ['bombshell', 'fifty'],
+  ['taste', 'single'], ['taste', 'triple'], ['taste', 'bulk'],
+  ['light', 'single'], ['light', 'triple'], ['light', 'bulk'],
+  ['dark', 'single'], ['dark', 'triple'], ['dark', 'bulk'],
+  ['miss_out', 'single'], ['miss_out', 'triple'],
+  ['month', 'single'], ['month', 'triple'],
+  ['special_picks', 'single'], ['special_picks', 'triple'],
+  ['prophecy', 'single'], ['alpha', 'single'], ['vault_token', 'single'],
+];
+const CLAW_WEIGHT_BY_CARDS: Array<[number, number]> = [
+  [1, 40], [2, 30], [3, 20], [5, 10], [10, 4], [15, 3], [25, 1], [50, 0.5],
+];
+function clawPrizeWeight(cards: number): number {
+  for (const [c, w] of CLAW_WEIGHT_BY_CARDS) if (cards <= c) return w;
+  return 0.5;
+}
+function rollClawPrize(): { packType: string; size: string; count: number } {
+  const pool = CLAW_PRIZES
+    .map(([packType, size]) => ({ packType, size, count: PACK_TIER_COUNTS[packType]?.[size] || 0 }))
+    .filter(p => p.count > 0);
+  const total = pool.reduce((sum, p) => sum + clawPrizeWeight(p.count), 0);
+  let r = Math.random() * total;
+  for (const p of pool) {
+    r -= clawPrizeWeight(p.count);
+    if (r <= 0) return p;
+  }
+  return pool[0];
+}
 
 /** Credit a paid claw checkout once. Returns the player's pull balance. */
 async function fulfilClawCheckout(svc: any, session: any, expectedUserId: string | null): Promise<number> {
@@ -2162,8 +2196,8 @@ serve(async (req) => {
             },
             quantity: 1,
           }],
-          success_url: `${returnOrigin}/next-vault?claw_session={CHECKOUT_SESSION_ID}`,
-          cancel_url: `${returnOrigin}/next-vault`,
+          success_url: `${returnOrigin}/bonus-claw?claw_session={CHECKOUT_SESSION_ID}`,
+          cancel_url: `${returnOrigin}/bonus-claw`,
         });
         return new Response(JSON.stringify({ success: true, checkoutUrl: session.url, sessionId: session.id }),
           { headers: { ...getCorsHeaders(req), 'Content-Type': 'application/json' } });
@@ -2181,13 +2215,9 @@ serve(async (req) => {
       }
 
       case 'clawPull': {
-        const packType = String(payload?.packType || '');
-        const size = String(payload?.size || 'single');
-        // Any pack in the vending machine except the daily free pack.
-        if (packType === 'free' || !PACK_TIER_COUNTS[packType]?.[size]) {
-          throw new Error(`That pack isn't in the claw: ${packType} / ${size}`);
-        }
-        const count = PACK_TIER_COUNTS[packType][size];
+        // The prize is rolled here; any pack the client names is ignored.
+        const { packType, size, count } = rollClawPrize();
+        const prize = { packType, size, cardCount: count };
 
         const { data: left, error: spendErr } = await svc.rpc('spend_claw_credit', { p_uid: user.id });
         if (spendErr) throw new Error(`Claw error: ${spendErr.message}`);
@@ -2205,7 +2235,7 @@ serve(async (req) => {
         if (!won) {
           await svc.from('claw_pulls').insert({ owner_id: user.id, category: packType, size, won: false, card_count: 0 });
           await logTelemetry(svc, 'claw_pull', user.id, { packType, size, won: false });
-          return new Response(JSON.stringify({ success: true, won: false, credits: left }),
+          return new Response(JSON.stringify({ success: true, won: false, credits: left, prize }),
             { headers: { ...getCorsHeaders(req), 'Content-Type': 'application/json' } });
         }
 
@@ -2247,7 +2277,7 @@ serve(async (req) => {
           packType, size, won: true, count, rarities: generatedCards.map((c: any) => c.rarity),
         });
 
-        return new Response(JSON.stringify({ success: true, won: true, cards: generatedCards, credits: left }),
+        return new Response(JSON.stringify({ success: true, won: true, cards: generatedCards, credits: left, prize }),
           { headers: { ...getCorsHeaders(req), 'Content-Type': 'application/json' } });
       }
 
