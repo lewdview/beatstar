@@ -61,14 +61,9 @@ async function handleRpcRequest(req: JsonRpcRequest, env?: Env): Promise<JsonRpc
     case 'tools/call': {
       const { name, arguments: args } = params || {};
       const result = await executeToolCall(name, args, env);
-      response.result = {
-        content: [
-          {
-            type: 'text',
-            text: JSON.stringify(result, null, 2)
-          }
-        ]
-      };
+      response.result = result && Array.isArray(result.__mcpContent)
+        ? { content: result.__mcpContent }
+        : { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
       break;
     }
 

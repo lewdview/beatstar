@@ -107,7 +107,7 @@ export const AUDIO_DSP_SPEC = {
   }
 };
 
-// All Tool Definitions (15 authoritative tools)
+// All Tool Definitions (16 authoritative tools)
 export const TOOLS: ToolDefinition[] = [
   {
     name: 'pim_get_daily_claims',
@@ -130,6 +130,24 @@ export const TOOLS: ToolDefinition[] = [
         day: { type: 'number', description: 'Day number of the release (1-365)' },
         rarity: { type: 'string', enum: ['common', 'uncommon', 'rare', 'legendary', 'mythic'], description: 'Optional card rarity to resolve specific tier cover' },
         variant_type: { type: 'string', enum: ['all', 'normal', 'letterbox'], description: 'Filter variants to normal (square) or letterbox (widescreen)' }
+      },
+      required: ['day']
+    }
+  },
+  {
+    name: 'pim_get_cover_image',
+    description: 'Return one cover image for a day (1-365) as an image, not a URL. source \'primary\' is the main cover, \'alternate\' the alternate cover, \'square\' and \'letterbox\' the Bombshell variants (pick one with index, from 0). max_size shrinks the long edge when the CDN supports resizing.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        day: { type: 'number', description: 'Day number of the release (1-365)' },
+        source: {
+          type: 'string',
+          enum: ['primary', 'alternate', 'square', 'letterbox'],
+          description: 'Which cover to return (default: primary)'
+        },
+        index: { type: 'number', description: 'Which square or letterbox variant, from 0 (default: 0)' },
+        max_size: { type: 'number', description: 'Longest edge in pixels, 256-2048 (default: 1600)' }
       },
       required: ['day']
     }
@@ -378,6 +396,75 @@ function formatDuration(seconds: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
+const COVER_IMAGE_MAX_BYTES = 4 * 1024 * 1024; // keep replies small enough for MCP clients
+
+function bytesToBase64(bytes: Uint8Array): string {
+  // Workers have btoa but not Buffer (unless nodejs_compat). Chunk to avoid
+  // "Maximum call stack size exceeded" on large images.
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + chunk)));
+  }
+  return btoa(binary);
+}
+
+async function resolveCoverImageUrl(args: any): Promise<{ url?: string; title?: string; error?: string; available?: any }> {
+  const day = parseInt(args.day, 10);
+  if (isNaN(day) || day < 1 || day > 365) return { error: 'Valid day (1-365) is required.' };
+  const source = String(args.source || 'primary').toLowerCase();
+  const index = Math.max(0, parseInt(args.index ?? 0, 10) || 0);
+
+  const songCatalog = await getSongCatalog();
+  const song = songCatalog.find((s: any) => s.day === day);
+  const baseCoverUrl: string = song?.coverArt || formatDayPath(day).coverUrl;
+  const bombshell = buildBombshellCoverUrls(day, (await getBombshellCoversMap())[day.toString()]);
+  const available = { square: bombshell.normal.length, letterbox: bombshell.letterbox.length };
+
+  let url: string | undefined;
+  if (source === 'primary') url = baseCoverUrl;
+  else if (source === 'alternate') url = baseCoverUrl.replace('/covers/', '/alternate-covers/');
+  else if (source === 'square') url = bombshell.normal[index];
+  else if (source === 'letterbox') url = bombshell.letterbox[index];
+  else return { error: `Unknown source '${source}'.` };
+
+  if (!url) return { error: `No ${source} cover at index ${index} for day ${day}.`, available };
+  // Only ever fetch from our own CDN, never an arbitrary address.
+  if (!url.startsWith(`${CDN_BASE}/`)) return { error: 'Cover URL is outside the CDN.' };
+  return { url, title: song?.title || `Day ${day}`, available };
+}
+
+async function getCoverImage(args: any) {
+  const resolved = await resolveCoverImageUrl(args);
+  if (resolved.error) return { success: false, error: resolved.error, available: resolved.available };
+
+  const maxSize = Math.min(2048, Math.max(256, parseInt(args.max_size ?? 1600, 10) || 1600));
+  // cf.image resizes when Image Transformations is on for the CDN's zone.
+  // If it isn't, Cloudflare ignores it and returns the original file.
+  const res = await fetch(resolved.url!, {
+    cf: { cacheEverything: true, cacheTtl: 86400, image: { width: maxSize, height: maxSize, fit: 'scale-down', quality: 88 } },
+  } as RequestInit);
+  if (!res.ok) return { success: false, error: `CDN returned ${res.status} for ${resolved.url}` };
+
+  const mimeType = (res.headers.get('content-type') || 'image/jpeg').split(';')[0].trim();
+  if (!mimeType.startsWith('image/')) return { success: false, error: `Not an image (${mimeType}).` };
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (bytes.length > COVER_IMAGE_MAX_BYTES) {
+    return { success: false, error: `Image is ${bytes.length} bytes, over the ${COVER_IMAGE_MAX_BYTES} limit. Try a smaller max_size.` };
+  }
+
+  // __mcpContent tells the tools/call dispatcher to send these blocks as is.
+  return {
+    __mcpContent: [
+      { type: 'image', data: bytesToBase64(bytes), mimeType },
+      {
+        type: 'text',
+        text: JSON.stringify({ success: true, title: resolved.title, url: resolved.url, bytes: bytes.length, mimeType, available: resolved.available }),
+      },
+    ],
+  };
+}
+
 // Tool Execution Handler
 export async function executeToolCall(name: string, args: any = {}, env?: Env): Promise<any> {
   switch (name) {
@@ -444,6 +531,10 @@ export async function executeToolCall(name: string, args: any = {}, env?: Env): 
         },
         cdnBase: `${CDN_BASE}/rare_covers/day%20${day}/`
       };
+    }
+
+    case 'pim_get_cover_image': {
+      return await getCoverImage(args);
     }
 
     case 'pim_get_song_audio': {
