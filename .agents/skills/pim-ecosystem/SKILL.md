@@ -4,7 +4,7 @@ description: >-
   Comprehensive domain authority and master specification for PIM : th3v4ult - poetry in motion.
   Covers the 3-lane HTML5 canvas rhythm engine, 3-band Web Audio crossover filtering,
   Economy v2.1 tokenomics and Forge mechanics, Supabase database schemas and Edge Functions,
-  Base EVM/Coinbase Smart Wallet auth, technical brutalist brand design system, and campaign architecture.
+  Base EVM/Coinbase Smart Wallet sign-in (nothing deployed onchain; PIM.sol hardened, not deployed), technical brutalist brand design system, and campaign architecture.
 ---
 
 # PIM : th3v4ult - poetry in motion // Master Agent Skill & System Specification
@@ -18,11 +18,11 @@ $$\textbf{Music Unlocks Gameplay} \longrightarrow \textbf{Gameplay Unlocks Owner
 
 1. **Music Unlocks Gameplay**: Players engage daily with 365 unique track releases (one for every day of the calendar year) accessed via deep links and chapter roadmaps.
 2. **Gameplay Unlocks Ownership**: High accuracy ($>70\%$ Bronze, $>85\%$ Silver, $>95\%$ Gold, $100\%$ Platinum) earns collectible card drops containing session stems, registry proofs, and card burn assets.
-3. **Ownership Unlocks Status**: Players forge cards, elevate global prestige scores, showcase streaks, unlock first-discoverer certifications, and bind collections to Base EVM wallets.
+3. **Ownership Unlocks Status**: Players forge cards, elevate global prestige scores, showcase streaks, unlock first-discoverer certifications, and connect a Base wallet to sign in — collections live in the vault today; onchain ownership is on the roadmap (nothing is deployed onchain).
 
 ### The Three Interlocking Economies
 * **The Skill Economy**: Governed by millisecond timing windows, swipe precision, hold ribbon tracking, and unbroken combo multipliers (up to $5\times$).
-* **The Scarcity Economy**: Powered by global hard supply caps, rarity tiers (Common $\to$ Mythic), mintable vs. gameplay copy splits, and card burning sinks.
+* **The Scarcity Economy**: Powered by global hard supply caps, rarity tiers (Common $\to$ Mythic), future-onchain vs. in-play copy splits, and card burning sinks. Cards and V⚡ sparks are game-database entries (in-game only), never NFTs/tokens/"minted" in copy.
 * **The Social Economy**: Expressed through collection prestige points, global leaderboard telemetry, replay ghosts, and 1-of-1 First Discoverer gold stamps.
 
 ---
@@ -31,8 +31,8 @@ $$\textbf{Music Unlocks Gameplay} \longrightarrow \textbf{Gameplay Unlocks Owner
 
 > [!CAUTION]
 > ### STRICT WORKFLOW HIERARCHY: BEATSTAR-VAULT IS PRIMARY
-> 1. **Primary Target (`@workspace/beatstar-vault`)** at `artifacts/beatstar-vault`:
->    - ALL feature development, bug fixes, UI/UX polish, rhythm engine updates, database logic, gacha tuning, audio DSP filters, and documentation MUST occur first in `artifacts/beatstar-vault`.
+> 1. **Primary Target (`artifacts/beatstar-vault`)** — a git submodule of `lewdview/PIM`:
+>    - ALL feature development, bug fixes, UI/UX polish, rhythm engine updates, database logic, gacha tuning, audio DSP filters, and documentation MUST occur first in `artifacts/beatstar-vault`, i.e. in the PIM repo. **PIM `main` is the source of truth** for the client and the vault-engine; the submodule pin in beatstar lags it (pinned 2026-10-14 as of 2026-12-20), and beatstar's `supabase/functions/vault-engine` copy can lag PIM `main` too.
 > 2. **Secondary Target (`@workspace/rhythm-game`)** at `artifacts/rhythm-game`:
 >    - Standalone rhythm client package. Only sync features, maps, or engine updates back to `rhythm-game` AFTER validation in `beatstar-vault`.
 
@@ -43,7 +43,7 @@ $$\textbf{Music Unlocks Gameplay} \longrightarrow \textbf{Gameplay Unlocks Owner
 * **Styling**: Vanilla CSS + TailwindCSS 4, modern Outfit & Roboto/JetBrains Mono typography, custom HSL design tokens.
 * **Animations**: Framer Motion (card reveal packs, modal drawers, particle overlays).
 * **Audio & Render Loop**: Web Audio API (3-band BiQuad filter crossover) + HTML5 2D Canvas 60fps `requestAnimationFrame` render highway.
-* **Backend & Web3**: Supabase (Auth, PostgreSQL RLS, Deno Edge Functions), Base Mainnet EVM / Coinbase Smart Wallet (EIP-1271 signature validation).
+* **Backend & Web3**: Supabase (Auth, PostgreSQL RLS, Deno Edge Functions), Base EVM / Coinbase Smart Wallet sign-in (EIP-1271 signature validation). Nothing is deployed onchain; `PIM.sol` (ERC-721, `lib/contracts/`) is hardened, not deployed.
 
 ---
 
@@ -147,7 +147,7 @@ The game feeds player misses directly into physical audio channel degradation.
 ## 6. Economy Rebalance v2.1, Collectibles & The Forge
 
 ### Velocity-Balanced Card Supply Matrix
-| Rarity Tier | Gameplay Copy Cap | Mintable Cap (On-Chain) | Token Burn Value | Audio Preview Limit |
+| Rarity Tier | Gameplay Copy Cap | Future-Onchain Cap | V⚡ Spark Burn Value | Audio Preview Limit |
 | :--- | :--- | :--- | :--- | :--- |
 | **Common** | 2,000 | 0 (Off-Chain) | 3 $V\text{⚡}$ | 15 seconds |
 | **Uncommon** | 500 | 50 | 10 $V\text{⚡}$ | 60 seconds |
@@ -156,7 +156,7 @@ The game feeds player misses directly into physical audio channel degradation.
 | **Mythic** | 1 | 1 | 200 $V\text{⚡}$ | Full Track + Session Stems |
 
 ### The Forge Operations & Token Sinks
-* **Card Burning**: Deconstruct duplicate or unwanted cards into $V\text{⚡}$ tokens.
+* **Card Burning**: Deconstruct duplicate or unwanted cards into in-game $V\text{⚡}$ tokens.
 * **Targeted Pull**: Spend **275 $V\text{⚡}$** to acquire 1 card from a specific *released* day (Day 1 to current day; future days require Prophecy packs).
 * **Rarity Upgrade**: Spend **150 $V\text{⚡}$** to upgrade an owned card by 1 rarity tier.
 * **Duplicate Fusion**: Combine **3 identical cards** (same day & rarity) to forge 1 card of the next tier.
@@ -184,12 +184,20 @@ The game feeds player misses directly into physical audio channel degradation.
    * Validates claims, rolls Gacha probabilities with active pity/streak/midnight modifiers, charges $V\text{⚡}$ tokens, executes card burns, upgrades rarities, and enforces global supply limits.
 2. **`auth-smart-wallet`**:
    * Verifies EVM `personal_sign` and Coinbase Smart Wallet EIP-1271 signatures on Base Mainnet (`0x2105` / `8453`) to issue JWT sessions.
+   - Sign-in only — this is not minting; future backend minting must use EIP-712 `signTypedData`, not `personal_sign`.
+3. **`stripe-webhook`** / **`farcaster-webhook`**:
+   - Fiat pack fulfillment and Farcaster daily-drop notifications, respectively.
+4. **Recent vault-engine actions** (source of truth: PIM `main`):
+   - Bonus claw: `createClawPullCheckout`, `verifyClawPullCheckout`, `clawPull` — the prize is rolled server-side; the client never names its own prize.
+   - Verified gameplay rewards in `purchasePack`: a reward can name the `gameplay_records` row that earned it; ownership, claim window, and medal/accuracy tier are validated before payout.
+   - Guest merge: `migrateGuestProfile` / `migrateGuestCollection` move guest history, visits, and collections into the signed-in account.
+   - `requestNftMint` refuses — minting is not live; no transaction hash is fabricated.
 
 ---
 
 ## 8. Web3 Authentication & Progressive Decentralization
 
-* **Target Network**: **Base Mainnet (Chain ID `8453` / Hex `0x2105`)**
+* **Sign-in network** (wallet sign-in today; `PIM.sol` hardened, **not deployed**, no contract address): **Base Mainnet (Chain ID `8453` / Hex `0x2105`)**
 * **RPC URL**: `https://mainnet.base.org`
 * **Dual Auth Modes**:
   1. *Web3 EVM / Smart Wallet*: Connects via MetaMask or Coinbase Smart Wallet (EIP-1271 verification).
@@ -218,17 +226,18 @@ The game feeds player misses directly into physical audio channel degradation.
 
 ## 11. Authoritative MCP Server Tools & Remote Endpoints
 
-PIM exposes 15 authoritative tools via standard Model Context Protocol (MCP 2024-11-05 standard) over local `stdio` (`.agents/mcp/pim-mcp-server.cjs`) and remote Cloudflare Worker SSE (`https://mcp.th3scr1b3.art/sse`):
+PIM exposes **16 tools** via standard Model Context Protocol (MCP 2024-11-05 standard) on the remote Cloudflare Worker (`https://mcp.th3scr1b3.art`, SSE at `/sse`, streamable HTTP at `/mcp`; source `artifacts/mcp-server/`). The local `stdio` build (`.agents/mcp/pim-mcp-server.cjs`) has **15 tools** — it lacks `pim_get_cover_image`:
 
-* **`pim_get_daily_claims`**: Query live daily card claim numbers, minted edition counts, and rarity supply caps across PIM. Supports querying a specific calendar release day (1-365) for full rarity breakdown (Common, Uncommon, Rare, Legendary, Mythic, Bombshell), or retrieving global claim telemetry across all days.
+* **`pim_get_daily_claims`**: Query live daily card claim numbers, edition counts, and rarity supply caps across PIM. Supports querying a specific calendar release day (1-365) for full rarity breakdown (Common, Uncommon, Rare, Legendary, Mythic, Bombshell), or retrieving global claim telemetry across all days.
 * **`pim_get_cover_artwork`**: Query all cover artwork variants for any day (1-365), including rarity alternate covers, square Bombshell variants, letterbox/banner variants, and direct CDN links.
+* **`pim_get_cover_image`** (remote only): Return one cover (primary/alternate/square/letterbox) as MCP image content (base64) instead of a URL, with optional `max_size` resizing.
 * **`pim_get_song_audio`**: Query full audio assets for any track. Returns master MP3 CDN stream URLs, fallback URLs, stem breakdown paths (Bass, Vocals, Drums), BPM, duration, valence, and preview rules.
 * **`pim_get_chart_variants`**: Look up beatmap chart variants across engine versions (`v5_flagship`, `v4_neural`, `v3_master`, `v2_minimal`, `v1_gimmicks`).
 * **`pim_get_pack_catalog`**: Query Gacha & Collector Pack configurations (Free, Bombshell, Taste, Light, Dark) with drop rate matrices and price tiers.
 * **`pim_get_song_metadata`**: 365-day track metadata query with direct MP3 streaming links, deluxe chart references, and BPM.
 * **`pim_get_card`**: Collectible card metadata query with token burn yields, rarity caps, live claim numbers, and cover art.
 * **`pim_simulate_gacha`**: Authoritative Gacha pull simulator under Economy v2.1 with Drought Pity and Midnight 2x multiplier.
-* **`pim_validate_forge_op`**: Validate costs and yields for Card Burning, Targeted Pulls, Rarity Upgrades, and Duplicate Fusions.
+* **`pim_validate_forge_op`**: Validate costs and yields for Card Burning, Targeted Pulls, Rarity Upgrades, and Duplicate Fusions. Known mismatch: the tool prices Targeted Pull at 500 V⚡; the vault-engine's authoritative `TARGETED_PULL_COST` is 275 V⚡.
 * **`pim_lint_beatmap`**: Lint and validate note arrays for collisions, timing, and valid swipe directions.
 * **`pim_get_audio_dsp_specs`**: 3-band Web Audio crossover specifications (300Hz, 1200Hz, 3200Hz).
 * **`pim_get_design_tokens`**: Technical brutalist colors, typography, clip-paths, and glassmorphism.
@@ -245,3 +254,13 @@ PIM exposes 15 authoritative tools via standard Model Context Protocol (MCP 2024
 * `pim://data/packs` — Gacha pack tiers and drop odds.
 * `pim://data/daily-claims` — Live edition claim numbers, remaining supply caps, and acquisition sources synced from Supabase.
 
+---
+
+## 12. Copy & Status Guardrails (2026-12-20)
+
+* Nothing is deployed onchain. Cards/V⚡ are game-database entries — never NFTs, tokens, or "minted" in copy.
+* Pack sales $0; $0.09 Playgama ad revenue only. Traction verified 2026-12-09: 2,110 players, 2,984 collectibles; do not cite a runs number.
+* Chapter/hub builds do not sell packs.
+* The waifu base-layer toggle is "Real Mode" in all copy.
+* Bonus codes are easter eggs — never document code names or hints.
+* Artist name: th3scr1b3 (numeral 3 twice, numeral 1 once).
