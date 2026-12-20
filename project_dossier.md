@@ -1,6 +1,19 @@
 # Project Dossier: PIM : th3v4ult - poetry in motion
 
-This dossier serves as the comprehensive, authoritative source of truth and master technical specification for **PIM : th3v4ult - poetry in motion**, a hybrid live-service ecosystem bridging a high-precision HTML5 canvas rhythm game, an audio-reactive collectible card engine, and decentralized ownership on Base EVM under a unified, technical brutalist cyberpunk aesthetic.
+This dossier serves as the comprehensive, authoritative source of truth and master technical specification for **PIM : th3v4ult - poetry in motion**, a hybrid live-service ecosystem bridging a high-precision HTML5 canvas rhythm game and an audio-reactive collectible card engine under a unified, technical brutalist cyberpunk aesthetic. Wallet sign-in (Base EVM) exists today; onchain ownership is on the roadmap — nothing is deployed onchain.
+
+> **Status snapshot (2026-12-20).** This repo (`lewdview/beatstar`) is the
+> artifacts/monorepo wrapper. The primary client, `artifacts/beatstar-vault`,
+> is a **git submodule of `lewdview/PIM`**; **PIM `main` is the source of truth**
+> for the client and the vault-engine. The submodule pin here lags PIM `main`
+> (pinned 2026-10-14), and this repo's `supabase/functions/vault-engine` copy
+> can lag PIM `main` too — verify against PIM before relying on either.
+> **Nothing is deployed onchain**: `PIM.sol` (ERC-721, `lib/contracts/`) is
+> hardened, not deployed; cards and V⚡ sparks are game-database entries
+> (in-game only). Traction verified 2026-12-09: **2,110 players, 2,984
+> collectibles**; pack sales $0, $0.09 Playgama ad revenue only. MCP server:
+> 16 tools at `https://mcp.th3scr1b3.art` (see §11c). Chapter/hub builds do
+> not sell packs.
 
 ---
 
@@ -14,9 +27,9 @@ The project operates under a three-tiered loop designed to maximize user engagem
 
 > [!CAUTION]
 > ### CRITICAL DEVELOPMENT WORKFLOW DIRECTIVE: BEATSTAR-VAULT IS PRIMARY
-> 1. **Primary Target (`@workspace/beatstar-vault`)** at `artifacts/beatstar-vault`:
->    - ALL feature development, bug fixes, UI/UX polish, rhythm engine updates, database logic, gacha tuning, audio DSP filters, and documentation MUST occur first in **`artifacts/beatstar-vault`**.
->    - `beatstar-vault` is the single source of truth and primary live-service client application.
+> 1. **Primary Target (`artifacts/beatstar-vault`)** — a git submodule of `lewdview/PIM`:
+>    - ALL feature development, bug fixes, UI/UX polish, rhythm engine updates, database logic, gacha tuning, audio DSP filters, and documentation MUST occur first in **`artifacts/beatstar-vault`**, i.e. in the PIM repo.
+>    - **PIM `main`** is the single source of truth for the primary live-service client and the vault-engine; the submodule pin in this repo lags it.
 > 2. **Secondary Target (`@workspace/rhythm-game`)** at `artifacts/rhythm-game`:
 >    - Standalone rhythm client package. Only sync features, maps, tutorials, or fixes back to `rhythm-game` **AFTER** they have been fully built, tested, and validated in `beatstar-vault`.
 
@@ -44,7 +57,9 @@ graph TD
     Root[beatstar workspace root] --> Workspaces[pnpm Workspaces]
     Workspaces --> BV[artifacts/beatstar-vault (Primary Source of Truth)]
     Workspaces --> RG[artifacts/rhythm-game (Secondary Standalone Client)]
-    Workspaces --> API[artifacts/api-server (Express API Server)]
+    Workspaces --> API[artifacts/api-server (Express 5 API Server)]
+    Workspaces --> MCP[artifacts/mcp-server (MCP Worker, 16 tools)]
+    Workspaces --> DISCORD[artifacts/discord-bot (Discord Bot)]
     Workspaces --> MOCK[artifacts/mockup-sandbox (Visual Sandbox)]
     Workspaces --> LIB[lib/]
     
@@ -58,6 +73,7 @@ graph TD
     SUPA --> EF1[vault-engine]
     SUPA --> EF2[auth-smart-wallet]
     SUPA --> EF3[stripe-webhook]
+    SUPA --> EF4[farcaster-webhook]
 ```
 
 ### Core Technologies
@@ -72,9 +88,9 @@ graph TD
 - **Desktop Runtime**: Tauri 2.0 (`art.th3scr1b3.pim`)
 
 ### Package Directory Breakdown
-1. **`@workspace/beatstar-vault` ([beatstar-vault](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault))**:
+1. **`artifacts/beatstar-vault`** (git submodule → `lewdview/PIM`; the PIM repo root is the client app):
    - The primary live portal containing the collectible card vault dashboard, Web3 wallet auth, card forge rarity upgrade, duplicate fusion engine, gacha pack shop, pitch deck presentation, beatmap editor, listen jukebox, voyeur telemetry, and embedded rhythm gameplay engine.
-2. **`@workspace/rhythm-game` ([rhythm-game](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/rhythm-game))**:
+2. **`@workspace/rhythm-game`** (`artifacts/rhythm-game`):
    - A dedicated standalone client package representing the rhythm game component (with campaign chapter maps, stage winding roads, interactive tutorial, options, calibration offsets, passkey auth, and independent play mode).
 3. **`artifacts/api-server`**:
    - Backend Express + TypeScript server supporting custom data endpoints, middleware, and database connections.
@@ -86,42 +102,42 @@ graph TD
    - Contract-first API specifications, runtime Zod validators, and generated React Query client hooks.
 
 ### Key Files & Pathways
-* **App Shell & Router**: [App.tsx (Vault)](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/App.tsx) | [App.tsx (Rhythm)](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/rhythm-game/src/App.tsx)
+* **App Shell & Router**: `artifacts/beatstar-vault/src/App.tsx` | `artifacts/rhythm-game/src/App.tsx`
 * **Game Engine Pages**:
-  * [GamePlay.tsx (Vault)](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/pages/GamePlay.tsx) | [Game.tsx (Rhythm)](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/rhythm-game/src/pages/Game.tsx) (Canvas-based rendering, 3-band audio splitting, note input handler)
-  * [GameResults.tsx (Vault)](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/pages/GameResults.tsx) | [Results.tsx (Rhythm)](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/rhythm-game/src/pages/Results.tsx) (Accuracy calculations and gacha rewards mapping)
-  * [Tutorial.tsx](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/rhythm-game/src/pages/Tutorial.tsx) (Interactive step-by-step game tutorial)
-  * [Options.tsx](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/rhythm-game/src/pages/Options.tsx) (Keybind configuration, audio offset calibration, miss limit toggle)
+  * `artifacts/beatstar-vault/src/pages/GamePlay.tsx` | `artifacts/rhythm-game/src/pages/Game.tsx` (Canvas-based rendering, 3-band audio splitting, note input handler)
+  * `artifacts/beatstar-vault/src/pages/GameResults.tsx` | `artifacts/rhythm-game/src/pages/Results.tsx` (Accuracy calculations and gacha rewards mapping)
+  * `artifacts/rhythm-game/src/pages/Tutorial.tsx` (Interactive step-by-step game tutorial)
+  * `artifacts/rhythm-game/src/pages/Options.tsx` (Keybind configuration, audio offset calibration, miss limit toggle)
 * **Collectibles Core**:
-  * [LandingPage.tsx](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/pages/LandingPage.tsx) (Scaled-up dashboard hero & daily card portal)
-  * [HomePage.tsx](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/pages/HomePage.tsx) (Main vault landing interface)
-  * [PackRevealPage.tsx](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/pages/PackRevealPage.tsx) (Cinematic cards opening animation)
-  * [CodexPage.tsx](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/pages/CodexPage.tsx) (Glossary of all 365 daily release cards)
-  * [ForgePage.tsx](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/pages/ForgePage.tsx) (Burn cards for tokens, upgrade rarities, and fuse duplicates)
-  * [CardDesignShowcase.tsx](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/pages/CardDesignShowcase.tsx) (Visual showcase of all card design tiers and holographic foils)
+  * `artifacts/beatstar-vault/src/pages/LandingPage.tsx` (Scaled-up dashboard hero & daily card portal)
+  * `artifacts/beatstar-vault/src/pages/HomePage.tsx` (Main vault landing interface)
+  * `artifacts/beatstar-vault/src/pages/PackRevealPage.tsx` (Cinematic cards opening animation)
+  * `artifacts/beatstar-vault/src/pages/CodexPage.tsx` (Glossary of all 365 daily release cards)
+  * `artifacts/beatstar-vault/src/pages/ForgePage.tsx` (Burn cards for tokens, upgrade rarities, and fuse duplicates)
+  * `artifacts/beatstar-vault/src/pages/CardDesignShowcase.tsx` (Visual showcase of all card design tiers and holographic foils)
 * **Campaign & Chapters**:
-  * [Campaign.tsx (Vault)](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/pages/Campaign.tsx) | [Campaign.tsx (Rhythm)](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/rhythm-game/src/pages/Campaign.tsx) (Constellation Sector Map UI)
-  * [Chapter.tsx (Vault)](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/pages/Chapter.tsx) | [Chapter.tsx (Rhythm)](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/rhythm-game/src/pages/Chapter.tsx) (Winding Pathway Level UI + Milestone Rewards bar)
+  * `artifacts/beatstar-vault/src/pages/Campaign.tsx` | `artifacts/rhythm-game/src/pages/Campaign.tsx` (Constellation Sector Map UI)
+  * `artifacts/beatstar-vault/src/pages/Chapter.tsx` | `artifacts/rhythm-game/src/pages/Chapter.tsx` (Winding Pathway Level UI + Milestone Rewards bar)
 * **Creation & Platform Tools**:
-  * [BeatmapEditor.tsx](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/pages/BeatmapEditor.tsx) (Interactive visual beatmap creation and editing suite)
-  * [AdminPage.tsx](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/pages/AdminPage.tsx) (Live service economy balance & gacha drop tuning dashboard)
-  * [PitchDeck.tsx](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/pages/PitchDeck.tsx) (Interactive 12-slide ecosystem presentation deck)
-  * [ListenPage.tsx](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/pages/ListenPage.tsx) (Full track & audio stems player)
-  * [VoyeurPage.tsx](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/pages/VoyeurPage.tsx) (Real-time global telemetry feed)
+  * `artifacts/beatstar-vault/src/pages/BeatmapEditor.tsx` (Interactive visual beatmap creation and editing suite)
+  * `artifacts/beatstar-vault/src/pages/AdminPage.tsx` (Live service economy balance & gacha drop tuning dashboard)
+  * `artifacts/beatstar-vault/src/pages/PitchDeck.tsx` (Interactive 12-slide ecosystem presentation deck)
+  * `artifacts/beatstar-vault/src/pages/ListenPage.tsx` (Full track & audio stems player)
+  * `artifacts/beatstar-vault/src/pages/VoyeurPage.tsx` (Real-time global telemetry feed)
 * **API, State & Data Layer**:
-  * [api.ts (Vault)](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/game/api.ts) | [api.ts (Rhythm)](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/rhythm-game/src/game/api.ts) (Release catalog fetching, local file mappings, and time-lock safety checks)
-  * [vaultService.ts](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/services/vaultService.ts) (Card claims, burn/sell logic, upgrade logic, database mappings, and safety fallbacks)
-  * [useVaultStore.ts](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/store/useVaultStore.ts) (Global collection, tokens balance, and reveal state)
-  * [useAuthStore.ts](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/store/useAuthStore.ts) (Web3 wallet connect and email/anonymous fallback state)
-  * [progress.ts (Vault)](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/game/progress.ts) | [progress.ts (Rhythm)](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/rhythm-game/src/game/progress.ts) (Medal and high score persistence layer)
-  * [desktop.ts](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/utils/desktop.ts) (Cross-platform Tauri 2.0 runtime bridge and window controls)
+  * `artifacts/beatstar-vault/src/game/api.ts` | `artifacts/rhythm-game/src/game/api.ts` (Release catalog fetching, local file mappings, and time-lock safety checks)
+  * `artifacts/beatstar-vault/src/services/vaultService.ts` (Card claims, burn/sell logic, upgrade logic, database mappings, and safety fallbacks)
+  * `artifacts/beatstar-vault/src/store/useVaultStore.ts` (Global collection, tokens balance, and reveal state)
+  * `artifacts/beatstar-vault/src/store/useAuthStore.ts` (Web3 wallet connect and email/anonymous fallback state)
+  * `artifacts/beatstar-vault/src/game/progress.ts` | `artifacts/rhythm-game/src/game/progress.ts` (Medal and high score persistence layer)
+  * `artifacts/beatstar-vault/src/utils/desktop.ts` (Cross-platform Tauri 2.0 runtime bridge and window controls)
 
 ### Desktop Native Engine (Tauri 2.0)
 * **App Identifier**: `art.th3scr1b3.pim`
 * **Canonical Domain**: `pim.th3scr1b3.art`
 * **Desktop Core**: `artifacts/beatstar-vault/src-tauri` (`pim-vault-desktop`)
 * **Targets**: macOS Universal (`.dmg` / `.app`), Windows (`.msi` / `.exe`), Linux / Steam Deck (`.AppImage` / `.deb`)
-* **Storefront Channels**: Steam (Steamworks), Epic Games Store (EOS), GOG (DRM-free standalone)
+* **Storefront Channels**: none verified live as of 2026-12-20 (Steam/Epic/GOG were listed here as targets in an earlier revision; treat as planned, not shipped). Note a Steam build would need the onchain layer stripped; itch.io allows the full game.
 
 ---
 
@@ -234,8 +250,10 @@ CREATE TABLE public.vault_collections (
     proof TEXT DEFAULT 'none',
     ultra_reward JSONB,
     blockchain_status TEXT DEFAULT 'off-chain',
-    CONSTRAINT unique_owner_card_rarity UNIQUE (owner_id, card_id, rarity)
 );
+-- NOTE: the former unique_owner_card_rarity constraint was dropped 2026-10-03
+-- (supabase/migrations/20261003000000_allow_duplicate_cards_and_fusion.sql)
+-- so duplicate copies can coexist for Duplicate Fusion; see §11b.
 ```
 
 #### C. Gameplay Records (`public.gameplay_records`)
@@ -293,14 +311,22 @@ Security is enforced by processing all economy and claim transactions inside Den
    - Verifies EVM `personal_sign` and Coinbase Smart Wallet EIP-1271 signatures on Base Mainnet to authorize account creation and issue JWT sessions.
 3. **`stripe-webhook`**:
    - Handles fiat pack purchases with session signature verification to add card packs directly to player accounts.
+4. **`farcaster-webhook`**:
+   - Farcaster daily-drop notification pipeline.
+5. **Additional `vault-engine` actions** (source of truth: PIM `main`; this repo's copy can lag):
+   - Bonus claw: `createClawPullCheckout`, `verifyClawPullCheckout`, `clawPull` — prize rolled server-side (weighted by card count); the client never names its own prize. Stripe return URLs land on `/bonus-claw`.
+   - Verified gameplay rewards in `purchasePack`: a reward can name the `gameplay_records` row that earned it (only writable via the token-checked `submit_score` RPC); ownership, the 30-minute claim window, and medal/accuracy tier are validated and the payout reserved in `gameplay_reward_payouts` (one per player+song+tier).
+   - Guest merge: `migrateGuestProfile` / `migrateGuestCollection` move guest play history, visits, and collections into the signed-in account.
+   - `requestNftMint` refuses — minting is not live; no Base transaction hash is fabricated.
+   - A bonus Bombshell card can roll inside regular packs (2026-10-14).
 
 ### Production Migrations & Data State
-The database contains full un-truncated imported production telemetry:
-- **900 Auth Users & Profiles**
-- **10,764+ Gameplay Records**
-- **630+ Vault Card Records**
-- **416+ Global Supply Counters**
-- **365 Seeded Release Tracks** connected to Cloudflare R2 / CDN.
+The seed/import migrations in `supabase/migrations/` contain the imported
+production snapshot from the initial migration (365 seeded release tracks on
+Cloudflare R2 / CDN, imported profiles/collections/supply/records). Those
+import-time counts are **not** current traction. Verified 2026-12-09:
+**2,110 players** and **2,984 collectibles**; pack sales $0 and $0.09 Playgama
+ad revenue are the only revenue figures to cite. Do not cite a runs number.
 
 ---
 
@@ -332,7 +358,7 @@ sequenceDiagram
 ```
 
 ### Core Blockchain Parameters
-- **Target Network**: **Base Mainnet (Chain ID `8453` / Hex `0x2105`)**
+- **Sign-in / future deployment network**: **Base (Chain ID `8453` / Hex `0x2105`)** — wallet sign-in today; the contract is not deployed, so there is no contract address.
 - **RPC URL**: `https://mainnet.base.org`
 - **Block Explorer**: `https://basescan.org` / `https://base.blockscout.com`
 
@@ -340,7 +366,8 @@ sequenceDiagram
 Located at `lib/contracts/contracts/PIM.sol`:
 - **Standard**: ERC-721 with OpenZeppelin `Ownable`, `ECDSA`, `MessageHashUtils`, `Base64`.
 - **Dynamic On-Chain Metadata**: Generates base64 data URIs completely on-chain inside `tokenURI(uint256 tokenId)` containing traits for Day, Rarity, Edition, Proof, Lifecycle, and Echo Generation.
-- **Backend-Authorized Minting**: Supports both direct owner/minter minting and signature-based minting (`mintCardWithSignature`) where users will pay gas at launch, accompanied by a backend cryptographic authorization signature.
+- **Backend-Authorized Minting**: Supports both direct owner/minter minting (`mintCard`, owner or `isMinter`-authorized) and signature-based minting (`mintCardWithSignature`) where users will pay gas at launch, accompanied by a backend cryptographic authorization signature. When backend minting is wired it must use EIP-712 `signTypedData` against the `MintCard(...)` typehash — never the legacy `personal_sign` flow.
+- **Collection metadata**: OpenSea-style `contractURI()` with owner-settable `setContractMetadata(...)` (image intentionally empty at deploy time); day 0 is reserved for Donation Pull 1-of-1s. ERC-2981 royalties via constructor `royaltyBps` (planned 750 bps = 7.5%). Test suite: 32 Hardhat tests.
 
 ### Dual Identity Modes
 1. **Web3 EVM / Smart Wallet**: Connects via MetaMask, Rainbow, or Coinbase Smart Wallet (EIP-1271 signature verification).
@@ -522,7 +549,7 @@ PIM rejects generic corporate UI in favor of **Technical Brutalism meets High-Fi
 
 ---
 
-## 11b. Verified Implementation Notes (audited against code, 2026-10-02)
+## 11b. Verified Implementation Notes (audited against code, 2026-10-02; status snapshot refreshed 2026-12-20)
 
 Behaviors confirmed in code that earlier sections of this dossier omit or describe differently:
 
@@ -552,6 +579,23 @@ Behaviors confirmed in code that earlier sections of this dossier omit or descri
 * **Forge operations & duplicates** — `unique_owner_card_rarity` constraint dropped (`supabase/migrations/20261003000000_allow_duplicate_cards_and_fusion.sql`). All card creations now execute via `.insert()` to preserve multiple copies of identical cards. Duplicate Fusion and Rarity Upgrade both enforce supply limits atomically with token rollback/refund upon sold-out target tiers.
 
 ---
+
+## 11c. MCP Server (2026-12-20)
+
+The PIM Ecosystem MCP server (MCP 2024-11-05) is public at
+`https://mcp.th3scr1b3.art` (Cloudflare Worker, source `artifacts/mcp-server/`):
+**16 tools** — `pim_get_daily_claims`, `pim_get_cover_artwork`,
+`pim_get_cover_image` (cover as inline image content; added 2026-12-01),
+`pim_get_song_audio`, `pim_get_chart_variants`, `pim_get_pack_catalog`,
+`pim_get_song_metadata`, `pim_get_card`, `pim_simulate_gacha`,
+`pim_validate_forge_op`, `pim_lint_beatmap`, `pim_get_audio_dsp_specs`,
+`pim_get_design_tokens`, `pim_get_brand_logos`, `pim_get_supabase_schema`,
+`pim_verify_hierarchy` — plus 7 resources and 2 prompts. Endpoints: `GET /`
+(landing), `GET /health`, `GET /sse` + `POST /message`, `POST /mcp`. The local
+stdio build (`.agents/mcp/pim-mcp-server.cjs`) has 15 tools (no
+`pim_get_cover_image`). Known mismatch: `pim_validate_forge_op` prices Targeted
+Pull at 500 V⚡; the vault-engine's authoritative `TARGETED_PULL_COST` is
+275 V⚡. See `artifacts/mcp-server/README.md`.
 
 ## 12. PIM Game Instruction Booklet & Player Operating Manual
 
