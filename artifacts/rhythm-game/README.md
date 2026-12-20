@@ -5,19 +5,27 @@
 [![React 19](https://img.shields.io/badge/React-19.1.0-61DAFB?style=flat-square&logo=react)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?style=flat-square&logo=typescript)](https://www.typescriptlang.org)
 [![Vite](https://img.shields.io/badge/Vite-7.x-646CFF?style=flat-square&logo=vite)](https://vitejs.dev)
-[![Supabase](https://img.shields.io/badge/Supabase-Auth%20%2B%20Passkeys-3ECF8E?style=flat-square&logo=supabase)](https://supabase.com)
+[![Supabase](https://img.shields.io/badge/Supabase-Auth-3ECF8E?style=flat-square&logo=supabase)](https://supabase.com)
+
+_Last reviewed: 2026-12-20._
 
 ---
 
 ## 🧭 Role & Synchronization Protocol
 
-`rhythm-game` is the secondary standalone rhythm client package.
+`rhythm-game` is the secondary standalone rhythm client package. The live game
+at [pim.th3scr1b3.art](https://pim.th3scr1b3.art) is the primary client
+(`beatstar-vault`, i.e. the `lewdview/PIM` repo — in this repo it appears as the
+`artifacts/beatstar-vault` git submodule, whose pin lags PIM `main`).
 
 > [!NOTE]
 > ### Synchronization Protocol
-> - **Primary Source of Truth**: `@workspace/beatstar-vault` (`artifacts/beatstar-vault`).
+> - **Primary Source of Truth**: `artifacts/beatstar-vault` (the `lewdview/PIM` submodule; PIM `main` is authoritative).
 > - Feature development, UI redesigns, audio filter adjustments, and new note taxonomy implementations occur first in `beatstar-vault`.
 > - Rhythm engine updates, campaign chapters, stage maps, calibration offsets, and tutorials are synced back to `rhythm-game` **AFTER** verification in `beatstar-vault`.
+
+Cards and V⚡ sparks are game-database entries (in-game only); nothing is
+deployed onchain. Chapter/hub builds do not sell packs.
 
 ---
 
@@ -33,7 +41,7 @@
 * **Audio Calibration & Options (`Options.tsx`)**: Millisecond audio offset calibration, custom keybinds, and miss limit toggles.
 * **Interactive Tutorial (`Tutorial.tsx`)**: Step-by-step interactive onboarding for new players.
 * **Campaign & Winding Road Chapters (`Campaign.tsx`, `Chapter.tsx`)**: Constellation maps, star rating thresholds ($70\%, 85\%, 95\%$), and milestone reward progress.
-* **Authentication**: Supabase Auth integration with WebAuthn / Passkey support.
+* **Authentication**: Supabase Auth integration.
 
 ---
 
@@ -46,12 +54,15 @@ pnpm dev
 # Build standalone production bundle
 pnpm build
 
-# Preview build locally
-pnpm preview
+# Preview the production build locally
+pnpm serve
+
+# Typecheck
+pnpm typecheck
 ```
 
 ---
 
 ## 📄 License
 
-Created by **TH3SCR1B3** ([th3scr1b3.art](https://th3scr1b3.art)). All rights reserved.
+Created by **th3scr1b3** ([th3scr1b3.art](https://th3scr1b3.art)). All rights reserved.
