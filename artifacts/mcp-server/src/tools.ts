@@ -154,7 +154,7 @@ export const TOOLS: ToolDefinition[] = [
   },
   {
     name: 'pim_get_song_audio',
-    description: 'Query full audio assets for any track in the 365-day catalog. Returns master MP3 CDN stream URLs, fallback URLs, stem breakdown availability (bass, mids, treble), BPM, duration, valence, and preview rules.',
+    description: 'Query full audio assets for any track in the 365-day catalog. Returns the catalog master MP3 CDN stream URL, BPM, duration, valence, and preview rules.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -228,7 +228,7 @@ export const TOOLS: ToolDefinition[] = [
   },
   {
     name: 'pim_validate_forge_op',
-    description: 'Validate and calculate costs/yields for Forge operations: Card Burning (tokens), Targeted Pull (500 tokens), Rarity Upgrade (150 tokens), Duplicate Fusion (3 identical cards -> 1 next tier), and Echo Card decay.',
+    description: 'Validate and calculate costs/yields for Forge operations: Card Burning (tokens), Targeted Pull (275 tokens), Rarity Upgrade (150 tokens), Duplicate Fusion (3 identical cards -> 1 next tier), and Echo Card decay.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -552,9 +552,12 @@ export async function executeToolCall(name: string, args: any = {}, env?: Env): 
         );
       }
 
-      const targetDay = song?.day || day || 1;
-      const fallback = formatDayPath(targetDay);
-      const audioUrl = song?.audioUrl || fallback.audioUrl;
+      if (!song?.audioUrl) {
+        return { success: false, error: 'No catalog audio URL found for the requested track.' };
+      }
+
+      const targetDay = song.day;
+      const audioUrl = song.audioUrl;
 
       return {
         success: true,
@@ -569,13 +572,6 @@ export async function executeToolCall(name: string, args: any = {}, env?: Env): 
         valence: song?.valence || 0.5,
         genre: song?.genre || ['Electronic'],
         audioStreamUrl: audioUrl,
-        fallbackAudioUrl: fallback.audioUrl,
-        stems: {
-          available: Boolean(song?.audioUrl),
-          lane0_bass: `${CDN_BASE}/stems/day-${targetDay}-bass.mp3`,
-          lane1_mids_vocals: `${CDN_BASE}/stems/day-${targetDay}-vocals.mp3`,
-          lane2_treble_drums: `${CDN_BASE}/stems/day-${targetDay}-drums.mp3`
-        },
         previewLimits: {
           common: '15 seconds',
           uncommon: '60 seconds',
@@ -841,7 +837,7 @@ export async function executeToolCall(name: string, args: any = {}, env?: Env): 
           return {
             success: true,
             operation: 'target_pull',
-            tokenCost: 500,
+            tokenCost: 275,
             description: 'Acquire any specific card from the 365-day catalog directly.',
             currency: 'V⚡'
           };
@@ -1069,7 +1065,7 @@ export async function readResource(uri: string, env?: Env): Promise<any> {
           mimeType: 'text/markdown',
           text: JSON.stringify({
             rarityTiers: DESIGN_TOKENS.rarities,
-            forgeCosts: { targetPull: '500 V⚡', upgradeRarity: '150 V⚡', duplicateFusion: '3 identical cards' }
+            forgeCosts: { targetPull: '275 V⚡', upgradeRarity: '150 V⚡', duplicateFusion: '3 identical cards' }
           }, null, 2)
         }]
       };
